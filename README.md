@@ -160,6 +160,9 @@ All functions are minimized (`z = f(x, y)`):
 
 ```text
 .
+├── .github/
+│   └── workflows/
+│       └── release.yml                # GitHub Actions CI, tagging & Windows EXE release pipeline
 ├── Cargo.toml                         # Rust crate manifest & dependencies
 ├── Cargo.lock                         # Locked dependency versions
 ├── build.ps1                          # Windows PowerShell build, test, lint & run helper

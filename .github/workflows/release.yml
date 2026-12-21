@@ -1,0 +1,157 @@
+name: Build, Tag & Release
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "assets/**"
+      - "LICENSE"
+      - ".gitignore"
+  pull_request:
+    branches:
+      - master
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "assets/**"
+      - "LICENSE"
+      - ".gitignore"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    name: Test, Lint & Build Windows EXE
+    runs-on: windows-latest
+    outputs:
+      crate_version: ${{ steps.meta.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read crate version from Cargo.toml
+        id: meta
+        shell: pwsh
+        run: |
+          $cargoToml = Get-Content -Raw Cargo.toml
+          if ($cargoToml -match '(?m)^version\s*=\s*"([^"]+)"') {
+            $version = $Matches[1]
+          } else {
+            throw "Could not parse package version from Cargo.toml"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Detected crate version: $version"
+
+      - name: Run unit and integration tests
+        run: cargo test --locked
+
+      - name: Run Clippy lints
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Build release executable
+        run: cargo build --locked --release
+
+      - name: Stage Windows executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path "target/release/evolution-strategies-visualization.exe" -Destination "dist/evolution-strategies-visualization.exe"
+
+      - name: Upload built executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/evolution-strategies-visualization.exe
+          if-no-files-found: error
+
+  release:
+    name: Create Git Tag & GitHub Release
+    needs: build-and-test
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository with full tag history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download built executable
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: dist
+
+      - name: Resolve release tag and package assets
+        id: tag
+        shell: pwsh
+        env:
+          CRATE_VERSION: ${{ needs.build-and-test.outputs.crate_version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $baseTag = "v$env:CRATE_VERSION"
+          git fetch --tags --force
+          $existing = git tag -l $baseTag
+          if ([string]::IsNullOrWhiteSpace($existing)) {
+            $tagName = $baseTag
+          } else {
+            $tagName = "$baseTag-build.$env:RUN_NUMBER"
+          }
+
+          $exeName = "evolution-strategies-visualization-$tagName-windows-x86_64.exe"
+          $exePath = Join-Path "dist" $exeName
+          Move-Item -Path "dist/evolution-strategies-visualization.exe" -Destination $exePath
+
+          $hash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaName = "$exeName.sha256"
+          $shaPath = Join-Path "dist" $shaName
+          "$hash  $exeName" | Out-File -FilePath $shaPath -Encoding utf8 -NoNewline
+
+          "tag_name=$tagName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "exe_path=$exePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha_path=$shaPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Prepared release tag: $tagName"
+
+      - name: Create and push Git tag
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a $env:TAG_NAME -m "Release $env:TAG_NAME"
+          git push origin $env:TAG_NAME
+
+      - name: Create GitHub Release with built EXE
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.tag.outputs.tag_name }}
+          EXE_PATH: ${{ steps.tag.outputs.exe_path }}
+          SHA_PATH: ${{ steps.tag.outputs.sha_path }}
+        run: |
+          gh release create $env:TAG_NAME `
+            $env:EXE_PATH `
+            $env:SHA_PATH `
+            --title "Evolution Strategies Visualization $env:TAG_NAME" `
+            --generate-notes

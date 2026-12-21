@@ -55,3 +55,4 @@ Default ES hyperparameters are defined in `EsConfig::default()` in `src/es/engin
 - Keep core ES logic (`src/es/`, `src/functions.rs`, `src/spatial.rs`, `src/rng.rs`) free of global mutable state and independent of GUI state so tests stay deterministic and parallel-safe.
 - Add or update integration tests in `tests/integration_tests.rs` for any behavioral or rendering changes.
 - Keep `README.md`, `ARCHITECTURE.md`, and `CHANGELOG.md` updated when adding user-facing features.
+- CI & Releases: Pushing non-documentation changes to `master`/`main` triggers `.github/workflows/release.yml`, which runs `cargo test`, `cargo clippy --all-targets -- -D warnings`, builds the Windows release `.exe`, creates a Git tag (`v<version>`), and publishes a GitHub Release with the executable and its SHA-256 checksum. Documentation-only changes (`*.md`, `docs/**`, `assets/**`, `LICENSE`, `.gitignore`) do not trigger the pipeline.
