@@ -1,32 +1,25 @@
 # Third-Party Notices
 
-This project includes or depends on the following third-party open-source software:
+This project builds upon the following open-source software and Rust crates:
 
 ---
 
-## 1. Surface Plotter (`net.ericaro.surfaceplotter`)
+## 1. Original Project & 3D Surface Plotter Heritage
 
-- **Origin**: Originally written by Yanto Suryono (1996–2001) and adapted for Swing by Eric Aro (`net.ericaro:surfaceplotter:2.0.1`, https://github.com/ericaro/surfaceplotter).
-- **Location in Repository**:
-  - `src/main/java/net/ericaro/surfaceplotter/` (excluding `point/Point3D.java` and `point/PointKDTree.java`)
-  - `src/main/resources/net/ericaro/surfaceplotter/`
-- **Modifications**:
-  - `JSurface.java` has been extended to support plotting `Point3D` overlays indexed by `PointKDTree`, plus Java 21+ compatibility and bug fixes.
-  - `JSurfacePanel.java` and `JGridBagScrollPane.java` have minor deprecation fixes for modern Java compatibility.
-- **License**: GNU Lesser General Public License (LGPL), version 2 or later. Original license headers are preserved in the source files.
+- **Evolution Strategies Visualization (Original Java Version)**: Originally developed at ETH Zurich (CHAB / ModLab).
+- **Surface Plotter Projection & Color Concepts**: The 3D perspective camera (`src/surface/projector.rs`) and HSB surface color models (`src/surface/color.rs`) are inspired by the Java `surfaceplotter` library originally written by Yanto Suryono (1996–2001) and adapted by Eric Aro (`net.ericaro:surfaceplotter:2.0.1`), licensed under the GNU Lesser General Public License (LGPL), version 2.1 or later.
 
 ---
 
-## 2. Apache Batik (`org.apache.xmlgraphics:batik-svggen`)
+## 2. Rust Crate Dependencies (`Cargo.toml`)
 
-- **Origin**: The Apache Software Foundation (https://xmlgraphics.apache.org/batik/).
-- **Usage**: Runtime dependency declared in `pom.xml` and bundled into the executable shaded JAR to support SVG export in `JSurface.doExportSVG(File)`.
-- **License**: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+| Crate | Purpose | License |
+| :--- | :--- | :--- |
+| [`eframe`](https://crates.io/crates/eframe) / [`egui`](https://crates.io/crates/egui) | Native cross-platform desktop windowing, immediate-mode GUI, and GPU-accelerated 2D/3D mesh rendering | MIT OR Apache-2.0 |
+| [`rand`](https://crates.io/crates/rand) | Seedable and OS-entropy pseudorandom number generation (`StdRng`) | MIT OR Apache-2.0 |
+| [`rfd`](https://crates.io/crates/rfd) | Native OS file save dialogs for PNG, SVG, and CSV export | MIT |
+| [`image`](https://crates.io/crates/image) | PNG image encoding for GUI screenshot capture | MIT OR Apache-2.0 |
+| [`tiny-skia`](https://crates.io/crates/tiny-skia) | Pure-Rust anti-aliased 2D software rasterizer used for offscreen PNG plot export | BSD-3-Clause |
+| [`tempfile`](https://crates.io/crates/tempfile) *(dev-dependency)* | Temporary directories for PNG, SVG, and CSV export tests | MIT OR Apache-2.0 |
 
----
-
-## 3. JUnit 5 (`org.junit.jupiter:junit-jupiter`)
-
-- **Origin**: The JUnit Team (https://junit.org/junit5/).
-- **Usage**: Test-scope dependency only (not packaged in the runtime JAR).
-- **License**: Eclipse Public License v2.0 (https://www.eclipse.org/legal/epl-v20.html).
+Full transitive dependency versions are recorded in `Cargo.lock`.

@@ -1,51 +1,47 @@
 <#
 .SYNOPSIS
-    Builds and runs the Evolution Strategies Visualization desktop application.
+    Builds, tests, documents, and runs the Evolution Strategies Visualization Rust desktop application.
 
 .DESCRIPTION
-    PowerShell helper script for building, testing, generating Javadoc, and running
-    the local executable JAR via the included Apache Maven Wrapper (mvnw.cmd).
-    Automatically locates an installed JDK 21+ if JAVA_HOME is not yet configured
-    in the current shell session.
+    PowerShell helper script for building, testing, linting, generating rustdoc, and running
+    the native Rust binary via Cargo. Automatically locates Visual Studio Build Tools
+    (vcvars64.bat) on Windows if link.exe is not already on PATH.
 
 .PARAMETER Task
     Action to perform:
-      - build-and-run (default): Package the executable JAR and launch the application
-      - build:                   Clean and package the executable JAR
-      - run:                     Launch the packaged JAR (builds it first if missing)
-      - test:                    Run the JUnit 5 test suite
-      - clean:                   Remove Maven build output (target/)
-      - javadoc:                 Generate HTML API documentation
+      - build-and-run (default): Build the release binary and launch the GUI application
+      - build:                   Build the release binary
+      - run:                     Launch the application (builds release binary first if missing)
+      - test:                    Run the Rust unit and integration test suite
+      - clippy:                  Run Clippy lints with warnings denied
+      - doc:                     Generate HTML API documentation via cargo doc
+      - clean:                   Remove Cargo build artifacts (target/)
 
-.PARAMETER SkipTests
-    Skip running unit tests during build/package tasks.
+.PARAMETER DebugBuild
+    Build/run the debug profile instead of the optimized release profile.
 
 .PARAMETER Offline
-    Run Maven in offline mode (-o) using the local ~/.m2 cache.
+    Pass --offline to Cargo to use only locally cached crates.
 
 .EXAMPLE
     .\build.ps1
-    Builds the executable JAR and launches the application.
-
-.EXAMPLE
-    .\build.ps1 build -SkipTests
-    Builds the executable JAR without running tests.
-
-.EXAMPLE
-    .\build.ps1 run
-    Runs the already-packaged executable JAR.
+    Builds the release binary and launches the GUI.
 
 .EXAMPLE
     .\build.ps1 test
-    Runs the JUnit 5 test suite.
+    Runs all unit and integration tests.
+
+.EXAMPLE
+    .\build.ps1 clippy
+    Runs Clippy across all targets with -D warnings.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('build-and-run', 'build', 'run', 'test', 'clean', 'javadoc')]
+    [ValidateSet('build-and-run', 'build', 'run', 'test', 'clippy', 'doc', 'clean')]
     [string]$Task = 'build-and-run',
 
-    [switch]$SkipTests,
+    [switch]$DebugBuild,
 
     [switch]$Offline
 )
@@ -53,118 +49,83 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Resolve-JdkHome {
-    if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) {
-        return $env:JAVA_HOME
-    }
-
-    $javacCmd = Get-Command javac.exe -ErrorAction SilentlyContinue
-    if ($javacCmd) {
-        return (Split-Path (Split-Path $javacCmd.Source -Parent) -Parent)
-    }
-
-    $searchRoots = @(
-        'C:\Program Files\Eclipse Adoptium',
-        'C:\Program Files\Java',
-        'C:\Program Files\Microsoft',
-        'C:\Program Files\Zulu',
-        'C:\Program Files\Amazon Corretto',
-        'C:\Program Files\BellSoft',
-        (Join-Path $env:USERPROFILE '.jdks')
-    )
-
-    $candidates = @()
-    foreach ($root in $searchRoots) {
-        if (Test-Path $root) {
-            $dirs = Get-ChildItem -Path $root -Directory -ErrorAction SilentlyContinue
-            foreach ($dir in $dirs) {
-                if (Test-Path (Join-Path $dir.FullName 'bin\javac.exe')) {
-                    $candidates += $dir.FullName
-                }
-            }
+function Ensure-Cargo {
+    if (-not (Get-Command cargo.exe -ErrorAction SilentlyContinue)) {
+        $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+        if (Test-Path (Join-Path $cargoBin 'cargo.exe')) {
+            $env:PATH = "$cargoBin;$env:PATH"
+        } else {
+            throw "Cargo not found. Install the Rust toolchain from https://rustup.rs/ and retry."
         }
     }
-
-    if ($candidates.Count -gt 0) {
-        return ($candidates | Sort-Object -Descending | Select-Object -First 1)
-    }
-
-    return $null
 }
 
-function Ensure-Java {
-    $jdkHome = Resolve-JdkHome
-    if (-not $jdkHome) {
-        throw "No JDK (javac.exe) found. Install Java 21+ (e.g., 'winget install --exact --id EclipseAdoptium.Temurin.25.JDK') and retry."
-    }
-
-    $env:JAVA_HOME = $jdkHome
-    $jdkBin = Join-Path $jdkHome 'bin'
-    if ($env:PATH -notlike "*$jdkBin*") {
-        $env:PATH = "$jdkBin;$env:PATH"
-    }
-
-    Write-Host "Using JDK: $jdkHome" -ForegroundColor Cyan
-}
-
-function Invoke-Maven {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string[]]$Goals
-    )
-
-    $mvnw = Join-Path $PSScriptRoot 'mvnw.cmd'
-    if (-not (Test-Path $mvnw)) {
-        throw "Maven Wrapper not found at '$mvnw'."
-    }
-
-    $mvnArgs = @()
-    if ($Offline) {
-        $mvnArgs += '-o'
-    }
-    $mvnArgs += $Goals
-    if ($SkipTests -and ($Goals -contains 'package' -or $Goals -contains 'verify')) {
-        $mvnArgs += '-DskipTests'
-    }
-
-    Write-Host "Running: .\mvnw.cmd $($mvnArgs -join ' ')" -ForegroundColor Cyan
-    & $mvnw @mvnArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "Maven command failed with exit code $LASTEXITCODE."
-    }
-}
-
-function Get-RunnableJarPath {
-    $targetDir = Join-Path $PSScriptRoot 'target'
-    if (-not (Test-Path $targetDir)) {
+function Find-VcVars64 {
+    if (Get-Command link.exe -ErrorAction SilentlyContinue) {
         return $null
     }
 
-    $jar = Get-ChildItem -Path $targetDir -Filter 'evolution-strategies-visualization-*.jar' -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike 'original-*' } |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
+    $candidates = @(
+        'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files (x86)\Microsoft Visual Studio\2019\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
+    )
 
-    if ($jar) {
-        return $jar.FullName
+    foreach ($path in $candidates) {
+        if (Test-Path $path) {
+            return $path
+        }
     }
     return $null
 }
 
-function Start-Application {
-    $jarPath = Get-RunnableJarPath
-    if (-not $jarPath) {
-        Write-Host 'Executable JAR not found. Building project first...' -ForegroundColor Yellow
-        Invoke-Maven -Goals @('clean', 'package')
-        $jarPath = Get-RunnableJarPath
-        if (-not $jarPath) {
-            throw 'Build succeeded, but no executable JAR was found in target\.'
-        }
+function Invoke-Cargo {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$CargoArgs
+    )
+
+    if ($Offline -and ($CargoArgs -notcontains '--offline')) {
+        $CargoArgs = @('--offline') + $CargoArgs
     }
 
-    $javaExe = Join-Path $env:JAVA_HOME 'bin\java.exe'
-    Write-Host "Launching: java -jar `"$jarPath`"" -ForegroundColor Green
-    & $javaExe -jar $jarPath
+    $vcvars = Find-VcVars64
+    Write-Host "Running: cargo $($CargoArgs -join ' ')" -ForegroundColor Cyan
+
+    if ($vcvars) {
+        $argLine = ($CargoArgs | ForEach-Object {
+            if ($_ -match '\s') { "`"$_`"" } else { $_ }
+        }) -join ' '
+        & cmd.exe /c "`"$vcvars`" >nul && cargo $argLine"
+    } else {
+        & cargo @CargoArgs
+    }
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cargo command failed with exit code $LASTEXITCODE."
+    }
+}
+
+function Get-BinaryPath {
+    $profileDir = if ($DebugBuild) { 'debug' } else { 'release' }
+    return Join-Path $PSScriptRoot "target\$profileDir\evolution-strategies-visualization.exe"
+}
+
+function Start-Application {
+    $binPath = Get-BinaryPath
+    if (-not (Test-Path $binPath)) {
+        Write-Host 'Executable not found. Building project first...' -ForegroundColor Yellow
+        $buildArgs = @('build')
+        if (-not $DebugBuild) {
+            $buildArgs += '--release'
+        }
+        Invoke-Cargo -CargoArgs $buildArgs
+    }
+
+    Write-Host "Launching: $binPath" -ForegroundColor Green
+    & $binPath
     if ($LASTEXITCODE -ne 0) {
         throw "Application exited with code $LASTEXITCODE."
     }
@@ -172,30 +133,38 @@ function Start-Application {
 
 Push-Location $PSScriptRoot
 try {
-    Ensure-Java
+    Ensure-Cargo
 
     switch ($Task) {
         'clean' {
-            Invoke-Maven -Goals @('clean')
+            Invoke-Cargo -CargoArgs @('clean')
         }
         'test' {
-            Invoke-Maven -Goals @('test')
+            Invoke-Cargo -CargoArgs @('test')
         }
-        'javadoc' {
-            Invoke-Maven -Goals @('javadoc:javadoc')
+        'clippy' {
+            Invoke-Cargo -CargoArgs @('clippy', '--all-targets', '--', '-D', 'warnings')
+        }
+        'doc' {
+            Invoke-Cargo -CargoArgs @('doc', '--no-deps')
         }
         'build' {
-            Invoke-Maven -Goals @('clean', 'package')
-            $jarPath = Get-RunnableJarPath
-            if ($jarPath) {
-                Write-Host "Build complete: $jarPath" -ForegroundColor Green
+            $args = @('build')
+            if (-not $DebugBuild) {
+                $args += '--release'
             }
+            Invoke-Cargo -CargoArgs $args
+            Write-Host "Build complete: $(Get-BinaryPath)" -ForegroundColor Green
         }
         'run' {
             Start-Application
         }
         'build-and-run' {
-            Invoke-Maven -Goals @('clean', 'package')
+            $args = @('build')
+            if (-not $DebugBuild) {
+                $args += '--release'
+            }
+            Invoke-Cargo -CargoArgs $args
             Start-Application
         }
     }

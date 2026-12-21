@@ -4,50 +4,54 @@ Thank you for your interest in contributing to **Evolution Strategies Visualizat
 
 ## Development Setup
 
-1. **Install JDK 21+ (LTS)** (e.g., Eclipse Temurin JDK 21 or JDK 25).
-2. **Import into your IDE**: Open `pom.xml` as a Maven project in IntelliJ IDEA, VS Code (Extension Pack for Java), or Eclipse.
+1. **Install Rust (Cargo + rustc)** via [rustup](https://rustup.rs/).
+2. **Windows prerequisites**: Install Visual Studio Build Tools with the *Desktop development with C++* (MSVC) workload so `link.exe` is available.
 3. **Verify the build locally**:
    ```bash
-   ./mvnw clean verify
+   cargo test
+   cargo clippy --all-targets -- -D warnings
    ```
-   On Windows PowerShell:
+   Or on Windows PowerShell:
    ```powershell
-   .\mvnw.cmd clean verify
+   .\build.ps1 test
+   .\build.ps1 clippy
    ```
 
 ## Common Commands
 
-| Task | Command (macOS/Linux) | Command (Windows) |
+| Task | Command (macOS / Linux / Cargo) | Command (Windows PowerShell) |
 | :--- | :--- | :--- |
-| Build & run | `./mvnw clean package && java -jar target/evolution-strategies-visualization-1.0.0.jar` | `.\build.ps1` |
-| Compile only | `./mvnw compile` | `.\mvnw.cmd compile` |
-| Run unit tests | `./mvnw test` | `.\build.ps1 test` (or `.\mvnw.cmd test`) |
-| Build executable JAR | `./mvnw clean package` | `.\build.ps1 build` (or `.\mvnw.cmd clean package`) |
-| Run locally via Maven | `./mvnw compile exec:java` | `.\mvnw.cmd compile exec:java` |
-| Run packaged JAR | `java -jar target/evolution-strategies-visualization-1.0.0.jar` | `.\build.ps1 run` |
-| Generate Javadoc | `./mvnw javadoc:javadoc` | `.\build.ps1 javadoc` (or `.\mvnw.cmd javadoc:javadoc`) |
+| Build & run GUI | `cargo run --release` | `.\build.ps1` |
+| Build release binary | `cargo build --release` | `.\build.ps1 build` |
+| Run unit & integration tests | `cargo test` | `.\build.ps1 test` |
+| Run Clippy lints | `cargo clippy --all-targets -- -D warnings` | `.\build.ps1 clippy` |
+| Generate API docs | `cargo doc --no-deps --open` | `.\build.ps1 doc` |
+| Clean build artifacts | `cargo clean` | `.\build.ps1 clean` |
 
 ## Extending the Application
 
 ### Adding a New Benchmark Function
 
-1. Add a new enum constant to `TestFunctionControl.TestFunctionType` in `src/main/java/ch/eth/chab/modlab/esvis/function/TestFunctionControl.java`.
-2. Add its formula branch in `TestFunctionControl.compute(float x, float y)`.
-3. The radio button in `GUIControl` is generated dynamically from `TestFunctionType.values()`, so no GUI wiring changes are needed.
-4. Add a unit test in `src/test/java/ch/eth/chab/modlab/esvis/function/TestFunctionControlTest.java` verifying its known minimum and sample values.
+1. Add a new enum variant to `TestFunctionType` in `src/functions.rs`, and include it in `TestFunctionType::ALL`.
+2. Implement its `display_name`, `id`, `formula`, `optimum_info`, `recommended_bound`, `global_minima`, and `evaluate(x, y)` match arms in `src/functions.rs`.
+3. The GUI radio buttons in `src/gui/app.rs` iterate over `TestFunctionType::ALL` automatically, so no manual UI wiring is needed.
+4. Add unit test coverage in `tests/integration_tests.rs` verifying its known global minimum(a) and sample evaluations.
 
-### Adjusting Evolution Strategies Parameters
+### Adjusting Default Evolution Strategies Parameters
 
-Default ES parameters live in `src/main/java/ch/eth/chab/modlab/esvis/es/ESControl.java`:
-- `popSize` (default `200`)
-- `noParents` (default `3`)
-- `mutationStrength` (default `5`)
-- `keepParents` (default `true`)
-- `rwSelection` (default `false` — `false` uses elitist selection, `true` uses roulette-wheel selection)
+Default ES hyperparameters are defined in `EsConfig::default()` in `src/es/engine.rs`:
+- `pop_size`: `100`
+- `no_parents`: `5`
+- `mutation_strength`: `2.5`
+- `selection_mode`: `SelectionMode::Elitist`
+- `recombination_mode`: `RecombinationMode::Intermediate`
+- `adaptation_mode`: `AdaptationMode::Rechenberg1Fifth`
+- `keep_parents`: `true`
+- `clamp_to_bounds`: `true`
 
 ## Code Quality Guidelines
 
-- Ensure `./mvnw clean verify` passes with **zero** compiler warnings (`-Xlint:deprecation` and `-Xlint:unchecked` are enabled in `pom.xml`).
-- Keep Swing UI mutations on the Event Dispatch Thread (EDT).
-- Preserve existing LGPL license headers on files under `net.ericaro.surfaceplotter`.
-- Add or update JUnit 5 tests for any behavioral changes.
+- Ensure `cargo test` and `cargo clippy --all-targets -- -D warnings` pass with **zero** warnings.
+- Keep core ES logic (`src/es/`, `src/functions.rs`, `src/spatial.rs`, `src/rng.rs`) free of global mutable state and independent of GUI state so tests stay deterministic and parallel-safe.
+- Add or update integration tests in `tests/integration_tests.rs` for any behavioral or rendering changes.
+- Keep `README.md`, `ARCHITECTURE.md`, and `CHANGELOG.md` updated when adding user-facing features.

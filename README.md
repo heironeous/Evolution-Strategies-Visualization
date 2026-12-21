@@ -1,33 +1,37 @@
 # Evolution Strategies Visualization
 
-An interactive Java Swing desktop application for visualizing **Evolution Strategies (ES)** optimization on classic two-dimensional mathematical benchmark landscapes rendered in 3D.
+An interactive **Rust** desktop application (`eframe` / `egui`) for visualizing **Evolution Strategies (ES)** optimization on classic two-dimensional mathematical benchmark landscapes rendered in 3D and 2D.
 
-Originally developed at ETH Zurich (CHAB / ModLab), this repository has been modernized to build and run locally as a self-contained executable JAR on current Java LTS releases (Java 21 / Java 25) using Apache Maven and the Maven Wrapper.
+Originally developed at ETH Zurich (CHAB / ModLab) in Java, this repository has been migrated to idiomatic Rust as a fast, self-contained native desktop executable with GPU-accelerated 3D/2D rendering, full test coverage, and zero JVM runtime requirements.
+
+![Evolution Strategies Visualization GUI](assets/screenshot.png)
 
 ---
 
 ## Features
 
-- **Unified 3D & 2D Surface Plotter**: Instant toolbar switching between **3D Surface**, **3D Wireframe**, **2D Contour**, and **2D Density** views—with accurate organism, trajectory, lineage, and global optimum overlays in both 3D and 2D modes.
-- **Play / Pause, Stepping & Keyboard Shortcuts**: Continuously animate optimization (**Slow / Normal / Fast**), step a full generation (**Step Gen** / `→`), step individual ES phases (**Step Phase** / `S`), toggle Play/Pause (`Space`), reset (`R`), or reset the 3D camera (**Reset Cam**).
+- **Unified 3D & 2D Surface Plotter**: Instant toolbar switching between **3D Surface**, **3D Wireframe**, **2D Contour** (marching squares), and **2D Density** views—with accurate organism, trajectory, lineage, and global optimum overlays in both 3D and 2D modes.
+- **Play / Pause, Stepping & Keyboard Shortcuts**: Continuously animate optimization (**Slow / Normal / Fast**), step a full generation (**Step Gen** / `Right Arrow`), step individual ES phases (**Step Phase** / `S`), toggle Play/Pause (`Space`), reset (`R`), or reset the 3D camera (**Reset Cam**).
 - **Rich Evolution Strategies Engine**: Configure population size ($\lambda$), parent count ($\mu$), initial $\sigma$, **Selection** (**Elitist**, **Roulette Wheel**, **Tournament $k=3$**), **Recombination** (**None**, **Intermediate Centroid**, **Discrete**), **$\sigma$ Adaptation** (**Rechenberg 1/5th Success Rule**, **Exponential Decay**, **Fixed**), $(\mu + \lambda)$ parent retention, **XY Bounds Clamping**, and **Fixed Random Seed** for reproducible experiments.
-- **Visual Overlays**: Toggle **Best Path** trajectory trail, **Global Optimum** gold crosshair markers, **Parent→Child Lineage** mutation vectors, **Previous Gen** archive, and coordinate labels.
-- **Live Telemetry & Log/Linear Convergence Chart**: Displays Generation, Next Phase, Active $\sigma$, Mutation Success Rate (%), Best $z$ & $(x, y)$, Mean $z$, and a convergence chart with **Log Y Scale** support.
+- **Visual Overlays**: Toggle **Previous Gen** archive, **Best Path** emerald trajectory trail, **Global Optimum** gold diamond crosshairs, **Parent -> Child Lineage** mutation vectors, and coordinate labels.
+- **Live Telemetry & Log/Linear Convergence Chart**: Displays Generation, Next Phase, Active $\sigma$, Mutation Success Rate (%), Best $z$ & $(x, y)$, Mean $z$, and an anti-aliased convergence chart with **Log Y Scale** support (including automatic positive shifting for negative-minimum functions).
 - **Eight Classic Optimization Benchmarks**: **Griewangk**, **Rastrigin**, **Rosenbrock**, **Schaffer**, **Sphere**, **Ackley**, **Himmelblau**, and **Styblinski-Tang**, with live formula display and recommended XY bounds.
-- **One-Click PNG, SVG & CSV Export**: Export plots with overlays as PNG or Apache Batik SVG, and export full per-generation telemetry to CSV.
-- **Self-Contained Local Executable JAR**: Packages all runtime dependencies into a single runnable JAR via `maven-shade-plugin`.
+- **One-Click PNG, SVG & CSV Export**: Export plots with overlays as anti-aliased PNG (`tiny-skia`) or pure-Rust UTF-8 SVG vector graphics, and export full per-generation telemetry to CSV.
+- **Native Single-Binary Executable**: Compiles to a fast standalone native binary via `cargo build --release`.
 
 ---
 
 ## Prerequisites
 
-- **Java 21 or newer** (JDK 21 LTS or JDK 25 LTS recommended — verified on Eclipse Temurin JDK 25 LTS).
-- **No separate Maven installation required**: The included Maven Wrapper (`mvnw` / `mvnw.cmd`) automatically downloads and uses Apache Maven 3.9.9.
+- **Rust toolchain (Cargo + rustc)** — install via [rustup](https://rustup.rs/).
+- **Windows**: Visual Studio Build Tools with the *Desktop development with C++* (MSVC linker `link.exe`) workload.
+- **macOS / Linux**: Standard system C/OpenGL development libraries required by `eframe`/`winit`.
 
-Verify your Java installation:
+Verify your Rust installation:
 
 ```bash
-java -version
+rustc --version
+cargo --version
 ```
 
 ---
@@ -36,58 +40,54 @@ java -version
 
 ### Windows PowerShell Helper (`build.ps1`)
 
-Use the included PowerShell script to build and launch the application in one command (it automatically locates JDK 21+ if not yet on `PATH`):
+Use the included PowerShell script to build and launch the application in one command (it automatically locates Visual Studio Build Tools `vcvars64.bat` if `link.exe` is not on `PATH`):
 
 ```powershell
-# Build executable JAR and launch the application
+# Build release binary and launch the GUI
 .\build.ps1
 
-# Build only (skip tests with -SkipTests)
+# Build release binary only
 .\build.ps1 build
 
-# Run the packaged JAR (builds first if missing)
+# Launch the compiled binary (builds first if missing)
 .\build.ps1 run
 
-# Run unit tests, generate Javadoc, or clean build artifacts
+# Run unit & integration tests, Clippy lints, rustdoc, or clean
 .\build.ps1 test
-.\build.ps1 javadoc
+.\build.ps1 clippy
+.\build.ps1 doc
 .\build.ps1 clean
 ```
 
 > **Note:** If PowerShell script execution is restricted on your system, run:
 > `powershell -ExecutionPolicy Bypass -File .\build.ps1`
 
-### 1. Build the Executable JAR (Maven Wrapper)
-
-**Windows (PowerShell / CMD):**
-```powershell
-.\mvnw.cmd clean package
-```
-
-**macOS / Linux:**
-```bash
-./mvnw clean package
-```
-
-This compiles the code, runs the JUnit 5 test suite, and produces the runnable fat JAR at:
-```text
-target/evolution-strategies-visualization-1.0.0.jar
-```
-
-### 2. Run Locally
+### Direct Cargo Commands (Windows / macOS / Linux)
 
 ```bash
-java -jar target/evolution-strategies-visualization-1.0.0.jar
+# Build and launch the GUI in release mode
+cargo run --release
+
+# Run the full test suite
+cargo test
+
+# Run Clippy static analysis
+cargo clippy --all-targets -- -D warnings
+
+# Generate HTML API documentation
+cargo doc --no-deps --open
 ```
 
-Alternatively, launch directly via Maven without manually invoking `java -jar`:
+### Optional CLI Arguments
 
-```powershell
-# Windows
-.\mvnw.cmd compile exec:java
+You can pre-configure the initial benchmark, fixed seed, number of generations, or capture a GUI screenshot directly from the command line:
 
-# macOS / Linux
-./mvnw compile exec:java
+```bash
+# Launch on Ackley with seed 42 pre-stepped to generation 16
+cargo run --release -- --function ackley --generations 16 --seed 42
+
+# Regenerate the README screenshot from the live GUI window
+cargo run --release -- --function ackley --generations 16 --seed 42 --screenshot assets/screenshot.png
 ```
 
 ---
@@ -100,18 +100,18 @@ Alternatively, launch directly via Maven without manually invoking `java -jar`:
 | :--- | :--- |
 | **Initialize / Reset** | Creates a new random initial population within the current XY bounds (switches label to **Reset** after initialization). |
 | **Play / Pause** + **Speed** | Continuously steps generations at **Slow (600 ms)**, **Normal (250 ms)**, or **Fast (80 ms)**. |
-| **Step Gen** | Runs one complete generation cycle (`Sort → Select → Repopulate → Sort`) in a single click. |
-| **Step Phase** | Advances the ES state machine by one individual phase (`INITIALIZE → SORT → SELECT → REPOPULATE → …`). |
+| **Step Gen** | Runs one complete generation cycle (`Sort -> Select -> Repopulate -> Sort`) in a single click. |
+| **Step Phase** | Advances the ES state machine by one individual phase (`INITIALIZE -> SORT -> SELECT -> REPOPULATE -> ...`). |
 | **Clear** | Clears all organisms, trajectory, convergence history, and resets the ES engine. |
 | **View** | Switches immediately between **3D Surface**, **3D Wireframe**, **2D Contour**, and **2D Density**. |
 | **Reset Cam** | Resets 3D rotation, elevation, zoom, and pan to default camera settings. |
-| **Plot Options** | Toggles the 3D surface rendering configuration sidebar (shortcut: `F2`). |
+| **Plot Options** | Toggles the surface rendering options sidebar (shortcut: `F2` or double-click the canvas). |
 | **Export PNG / SVG / CSV** | Saves the plot + overlays as `.png`/`.svg`, or exports per-generation metrics to `.csv`. |
 
 ### Overlay Toggles & Keyboard Shortcuts
 
-- **Overlays**: Toggle **Previous Gen**, **Best Path** (emerald trajectory), **Global Optimum** (gold diamond crosshair), **Parent→Child Lineage** (mutation vectors), and **Coordinates**.
-- **Keyboard Shortcuts**: `Space` (Play/Pause), `→` (Step Gen), `S` (Step Phase), `R` (Reset), `F2` (Plot Options).
+- **Overlays**: Toggle **Previous Gen**, **Best Path** (emerald trajectory), **Global Optimum** (gold diamond crosshair), **Parent -> Child Lineage** (mutation vectors), and **Coordinates**.
+- **Keyboard Shortcuts**: `Space` (Play/Pause), `Right Arrow` (Step Gen), `S` (Step Phase), `R` (Reset), `F2` (Plot Options).
 
 ### Organism Color Legend
 
@@ -122,18 +122,18 @@ Alternatively, launch directly via Maven without manually invoking `java -jar`:
 | **Pink** | Selected parent organisms |
 | **Black** | Current generation organisms |
 | **Gray** | Previous generation organisms |
-| **Magenta** | Organisms selected in the **Population Inspector** list |
+| **Magenta** | Organisms selected in the **Population Inspector** list (click or Ctrl+click) |
 
 ### 3D Plot Navigation
 
 - **Left-drag**: Rotate and adjust elevation angle
 - **Shift + Left-drag** or **Mouse Wheel**: Zoom in / out
-- **Ctrl + Left-drag**: Pan the 3D plot
-- **F2** or **Double-click** on the surface: Toggle the advanced surface configuration sidebar (plot type: 3D Surface / 3D Wireframe / 2D Contour / 2D Density; color modes: Spectrum, Gray Scale, Dual Shade, Fog, Hidden Surface; box/grid/mesh options)
+- **Ctrl + Left-drag** (or **Middle / Right-drag**): Pan the 3D plot
+- **F2** or **Double-click** on the surface: Toggle the surface options sidebar (plot type, color modes: Spectrum / Dual Shade / Grayscale / Fog / Hidden Surface, bounding box, grids, axis labels, mesh, contour line count)
 
 ### Bottom Controls
 
-- **Functions**: Radio buttons to switch between the 5 benchmark functions.
+- **Functions**: Radio buttons to switch between all **8 benchmark functions** (automatically applies each function's recommended XY bounds and re-evaluates any active population).
 - **Detail Level**: Adjusts the surface calculation grid resolution (`2` to `150`).
 - **XY Bounds**: Adjusts the symmetric plot domain `[-bound, +bound]` on both X and Y axes (`1` to `150`).
 
@@ -156,53 +156,55 @@ All functions are minimized (`z = f(x, y)`):
 
 ---
 
-## Testing & API Documentation
-
-Run the unit test suite:
-```bash
-./mvnw test
-```
-
-Run a full verification build (compile, test, package shaded JAR):
-```bash
-./mvnw clean verify
-```
-
-Generate HTML Javadoc under `target/reports/apidocs/` (or `target/site/apidocs/`):
-```bash
-./mvnw javadoc:javadoc
-```
-
----
-
 ## Project Structure
 
 ```text
 .
-├── pom.xml                                        # Maven build configuration
-├── build.ps1                                      # PowerShell build & run helper script
-├── mvnw / mvnw.cmd                                # Maven Wrapper scripts
-├── .mvn/wrapper/maven-wrapper.properties          # Maven 3.9.9 wrapper config
+├── Cargo.toml                         # Rust crate manifest & dependencies
+├── Cargo.lock                         # Locked dependency versions
+├── build.ps1                          # Windows PowerShell build, test, lint & run helper
+├── assets/
+│   └── screenshot.png                 # Native GUI screenshot
 ├── src/
-│   ├── main/
-│   │   ├── java/
-│   │   │   ├── ch/eth/chab/modlab/esvis/          # Application packages (main, control, es, function, gui, utils)
-│   │   │   └── net/ericaro/surfaceplotter/        # Vendored & customized 3D surface plotter + Point3D/PointKDTree
-│   │   └── resources/
-│   │       └── net/ericaro/surfaceplotter/        # Swing UI ResourceBundle .properties files
-│   └── test/
-│       └── java/                                  # JUnit 5 unit & smoke tests
-├── ARCHITECTURE.md                                # Architecture, state machine, and rendering details
-├── CHANGELOG.md                                   # Modernization & change history
-├── CONTRIBUTING.md                                # Developer guide & extension instructions
-└── THIRD-PARTY-NOTICES.md                         # Third-party library licenses and attributions
+│   ├── lib.rs                         # Library root exposing core & rendering modules
+│   ├── main.rs                        # Desktop application entry point & CLI options
+│   ├── rng.rs                         # Reproducible & non-deterministic Uniform/Gaussian RNG
+│   ├── functions.rs                   # Eight 2D benchmark functions, metadata & Z-bound tracker
+│   ├── spatial.rs                     # RgbColor, Point3D & 2D PointKdTree spatial index
+│   ├── es/
+│   │   ├── mod.rs
+│   │   ├── organism.rs                # Candidate solution, PointType styling & lineage origin
+│   │   ├── population.rs              # Selection, recombination, Gaussian mutation & archive
+│   │   └── engine.rs                  # ES state machine, sigma adaptation, history & CSV export
+│   ├── surface/
+│   │   ├── mod.rs
+│   │   ├── projector.rs               # 3D perspective camera projection (rotate, zoom, pan)
+│   │   ├── color.rs                   # Surface color maps (Spectrum, DualShade, Grayscale, Fog, Opaque)
+│   │   ├── model.rs                   # Function grid evaluation & plot configuration
+│   │   └── renderer.rs                # Unified PlotScene builder, egui GPU mesh renderer, PNG & SVG export
+│   └── gui/
+│       ├── mod.rs
+│       ├── chart.rs                   # Anti-aliased Best/Mean convergence chart (Linear & Log Y)
+│       └── app.rs                     # Main eframe::App desktop interface
+├── tests/
+│   └── integration_tests.rs           # 23 unit, rendering, export & headless GUI integration tests
+├── ARCHITECTURE.md                    # System architecture, ES state machine & rendering pipeline
+├── CHANGELOG.md                       # Version history including Rust 2.0.0 migration
+├── CONTRIBUTING.md                    # Developer setup & extension guide
+└── THIRD-PARTY-NOTICES.md             # Open-source crate licenses and attributions
 ```
 
 ---
 
 ## Further Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System design, ES state machine, and 3D plotting internals
-- [CHANGELOG.md](CHANGELOG.md) — Modernization notes (Java 7 → Java 21+, library replacements, bug fixes)
+- [ARCHITECTURE.md](ARCHITECTURE.md) — System design, ES state machine, and 3D/2D rendering pipeline
+- [CHANGELOG.md](CHANGELOG.md) — Version history and Rust migration notes
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Development workflow and guidelines
 - [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) — Open-source attributions and license information
+
+---
+
+## License
+
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE) for details. Third-party crate licenses and historical attributions are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
